@@ -10,15 +10,19 @@ import android.view.View
 import android.view.WindowManager
 import android.widget.Toast
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
 import androidx.core.view.isVisible
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
+import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.oooshk.witnesscam.databinding.ActivityMainBinding
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /** Opens the share sheet with the diagnostics report (for emailing/texting it to whoever helps). */
 fun shareDiagnostics(activity: android.app.Activity) {
@@ -43,13 +47,16 @@ class MainActivity : AppCompatActivity() {
     private lateinit var binding: ActivityMainBinding
     private lateinit var prefs: Prefs
     private var startWhenPermitted = false
+    private var startAudioOnly = false
+    private var countdown: AlertDialog? = null
 
     private val permissionLauncher =
         registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
             if (startWhenPermitted && hasCorePermissions()) {
                 startWhenPermitted = false
-                RecordingService.start(this)
+                RecordingService.start(this, startAudioOnly)
             } else if (!hasCorePermissions()) {
+                startWhenPermitted = false
                 Toast.makeText(this, R.string.error_permissions, Toast.LENGTH_LONG).show()
             }
         }
@@ -70,6 +77,7 @@ class MainActivity : AppCompatActivity() {
             }
         }
         binding.settingsButton.setOnClickListener { startActivity(Intent(this, SettingsActivity::class.java)) }
+        binding.rightsButton.setOnClickListener { startActivity(Intent(this, RightsActivity::class.java)) }
         binding.reviewButton.setOnClickListener { startActivity(Intent(this, ReviewActivity::class.java)) }
         binding.cloudButton.setOnClickListener { signInToDropbox(this) }
 
@@ -87,8 +95,22 @@ class MainActivity : AppCompatActivity() {
             }
         }
 
+        lifecycleScope.launch {
+            repeatOnLifecycle(Lifecycle.State.STARTED) {
+                while (true) {
+                    val warnings = withContext(Dispatchers.IO) {
+                        Health.check(this@MainActivity).map { Health.describe(this@MainActivity, it) }
+                    }
+                    binding.warningText.isVisible = warnings.isNotEmpty()
+                    binding.warningText.text = warnings.joinToString("\n")
+                    delay(10_000)
+                }
+            }
+        }
+
         requestCorePermissions()
-        handleIntent(intent)
+        // Not when Android recreates the screen (e.g. on rotation): that isn't a new request.
+        if (savedInstanceState == null) handleIntent(intent)
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -100,7 +122,38 @@ class MainActivity : AppCompatActivity() {
         if (intent?.action == RecordingService.ACTION_START) {
             intent.action = null
             // A tap on a widget that was armed too long ago just opens the app.
-            if (RecordWidgetProvider.consumeArmedTap(this, intent)) startRecording()
+            if (RecordWidgetProvider.consumeArmedTap(this, intent)) {
+                startRecording(intent.getBooleanExtra(RecordingService.EXTRA_AUDIO_ONLY, false))
+            }
+        } else if (intent?.action == Intent.ACTION_MAIN && prefs.startOnOpen) {
+            startAfterCountdown()
+        }
+    }
+
+    /** "Start recording when the app opens": leaves a moment to cancel. */
+    private fun startAfterCountdown() {
+        val busy = RecordingService.status.value.recording || countdown != null
+        // Reopening from the recent-apps list isn't a request to record.
+        val fromRecents = intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY != 0
+        if (busy || fromRecents || !hasCorePermissions()) return
+        val dialog = MaterialAlertDialogBuilder(this)
+            .setTitle(R.string.countdown_title)
+            .setMessage(getString(R.string.countdown_message, COUNTDOWN_SECONDS))
+            .setNegativeButton(android.R.string.cancel, null)
+            .show()
+        countdown = dialog
+        val job = lifecycleScope.launch {
+            for (left in COUNTDOWN_SECONDS downTo 1) {
+                dialog.setMessage(getString(R.string.countdown_message, left))
+                delay(1000)
+            }
+            // Recording can only start while the app is on screen.
+            if (lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) startRecording()
+            dialog.dismiss()
+        }
+        dialog.setOnDismissListener {
+            job.cancel()
+            countdown = null
         }
     }
 
@@ -112,6 +165,9 @@ class MainActivity : AppCompatActivity() {
         binding.reviewButton.isVisible = !locked
         binding.cloudButton.isVisible = !locked && !Cloud.isConnected(this)
         RecordingService.notifyUploadProgress(this)
+        if (Cloud.isConnected(this)) {
+            lifecycleScope.launch(Dispatchers.IO) { Cloud.refreshSpace(this@MainActivity) }
+        }
         // Opening the app is a good moment to push anything still waiting.
         if (Cloud.isConnected(this) && ChunkStore.pendingCount(this) > 0) {
             lifecycleScope.launch { UploadWorker.uploadNow(this@MainActivity) }
@@ -132,7 +188,7 @@ class MainActivity : AppCompatActivity() {
             Diagnostics.crashFile(this).delete()
             prefs.dualDisabledAfterCrash = false
         }
-        com.google.android.material.dialog.MaterialAlertDialogBuilder(this)
+        MaterialAlertDialogBuilder(this)
             .setTitle(R.string.crash_title)
             .setMessage(message)
             .setCancelable(false)
@@ -144,12 +200,18 @@ class MainActivity : AppCompatActivity() {
             .show()
     }
 
+    override fun onDestroy() {
+        countdown?.dismiss()
+        super.onDestroy()
+    }
+
     override fun onStop() {
         RecordingService.setPreviewSurfaces(null, null)
         super.onStop()
     }
 
-    private fun startRecording() {
+    private fun startRecording(audioOnly: Boolean = false) {
+        startAudioOnly = audioOnly
         if (!hasCorePermissions()) {
             startWhenPermitted = true
             requestCorePermissions()
@@ -158,7 +220,7 @@ class MainActivity : AppCompatActivity() {
         if (!Cloud.isConnected(this)) {
             Toast.makeText(this, R.string.warn_cloud_not_connected, Toast.LENGTH_LONG).show()
         }
-        RecordingService.start(this)
+        RecordingService.start(this, audioOnly)
     }
 
     private fun render(status: RecorderStatus) {
@@ -173,7 +235,14 @@ class MainActivity : AppCompatActivity() {
             window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         }
 
-        val cams = getString(if (status.dualCamera) R.string.cams_dual else R.string.cams_single)
+        val cams = when {
+            status.mode == CaptureMode.AUDIO -> getString(R.string.cams_audio)
+            status.mode == CaptureMode.REAR_ONLY -> getString(R.string.cams_saving_storage)
+            status.mode == CaptureMode.REDUCED -> getString(R.string.cams_weak_signal)
+            status.dualCamera -> getString(R.string.cams_dual)
+            else -> getString(R.string.cams_single)
+        }
+        binding.audioHint.isVisible = status.recording && status.mode == CaptureMode.AUDIO
         val uploads = if (status.pendingUploads == 0) {
             getString(R.string.status_uploaded)
         } else {
@@ -211,7 +280,12 @@ class MainActivity : AppCompatActivity() {
         if (prefs.contactList().isNotEmpty()) add(Manifest.permission.SEND_SMS)
     }
 
-    private fun hasCorePermissions() = listOf(Manifest.permission.CAMERA, Manifest.permission.RECORD_AUDIO).all {
+    private fun neededPermissions() = listOfNotNull(
+        Manifest.permission.RECORD_AUDIO,
+        Manifest.permission.CAMERA.takeUnless { startAudioOnly || prefs.audioOnly },
+    )
+
+    private fun hasCorePermissions() = neededPermissions().all {
         ContextCompat.checkSelfPermission(this, it) == PackageManager.PERMISSION_GRANTED
     }
 
@@ -220,5 +294,9 @@ class MainActivity : AppCompatActivity() {
             ContextCompat.checkSelfPermission(this, it) != PackageManager.PERMISSION_GRANTED
         }
         if (missing.isNotEmpty()) permissionLauncher.launch(missing.toTypedArray())
+    }
+
+    private companion object {
+        const val COUNTDOWN_SECONDS = 3
     }
 }

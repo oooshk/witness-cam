@@ -13,6 +13,7 @@ object Notifications {
     const val RECORDING_ID = 1
     private const val CLOUD_ID = 2
     const val UPLOAD_ID = 3
+    private const val WARNING_ID = 10
     private const val CH_RECORDING = "recording"
     private const val CH_ALERTS = "alerts"
 
@@ -69,6 +70,23 @@ object Notifications {
         if (!NotificationManagerCompat.from(context).areNotificationsEnabled()) return
         context.getSystemService(NotificationManager::class.java)
             .notify(RECORDING_ID, recording(context, pendingUploads))
+    }
+
+    /** One notification per kind of warning, so repeats replace rather than pile up. */
+    fun warn(context: Context, warning: Health.Warning) {
+        ensureChannels(context)
+        if (!NotificationManagerCompat.from(context).areNotificationsEnabled()) return
+        val text = Health.describe(context, warning)
+        val n = NotificationCompat.Builder(context, CH_ALERTS)
+            .setSmallIcon(R.drawable.ic_record)
+            .setContentTitle(context.getString(R.string.warn_title))
+            .setContentText(text)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(text))
+            .setContentIntent(openApp(context))
+            .setOnlyAlertOnce(true)
+            .setAutoCancel(true)
+            .build()
+        context.getSystemService(NotificationManager::class.java).notify(WARNING_ID + warning.ordinal, n)
     }
 
     fun cloudNeedsAuth(context: Context) {

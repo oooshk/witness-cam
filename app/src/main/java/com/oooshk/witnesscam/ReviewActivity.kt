@@ -96,6 +96,10 @@ class ReviewActivity : AppCompatActivity() {
         startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://www.dropbox.com/home/Apps")))
     }
 
+    private fun openReport(session: ChunkStore.SessionSummary) {
+        startActivity(Intent(this, IncidentActivity::class.java).putExtra(IncidentActivity.EXTRA_DIR, session.dir.absolutePath))
+    }
+
     private fun confirmDelete(session: ChunkStore.SessionSummary) {
         val message = if (session.pendingCount > 0) {
             getString(R.string.review_delete_pending, session.pendingCount)
@@ -104,7 +108,7 @@ class ReviewActivity : AppCompatActivity() {
         }
         MaterialAlertDialogBuilder(this)
             .setTitle(R.string.review_delete_title)
-            .setMessage(message)
+            .setMessage(message + "\n\n" + getString(R.string.review_delete_cloud_note))
             .setNegativeButton(android.R.string.cancel, null)
             .setPositiveButton(R.string.review_delete) { _, _ ->
                 session.dir.deleteRecursively()
@@ -131,7 +135,13 @@ class ReviewActivity : AppCompatActivity() {
                 DateUtils.FORMAT_SHOW_DATE or DateUtils.FORMAT_SHOW_TIME or DateUtils.FORMAT_SHOW_YEAR or DateUtils.FORMAT_SHOW_WEEKDAY,
             )
             val minutes = ((s.endedAtMs - s.startedAtMs) / 60_000).coerceAtLeast(0)
-            val cameras = ctx.getString(if (s.dualCamera) R.string.cams_dual else R.string.cams_single)
+            val cameras = ctx.getString(
+                when {
+                    s.audioClips.isNotEmpty() -> R.string.cams_audio
+                    s.dualCamera -> R.string.cams_dual
+                    else -> R.string.cams_single
+                }
+            )
             val status = when {
                 s.isRecording -> ctx.getString(R.string.review_recording_now)
                 s.pendingCount > 0 -> ctx.getString(R.string.review_pending, s.pendingCount)
@@ -139,11 +149,13 @@ class ReviewActivity : AppCompatActivity() {
             }
             holder.b.subtitle.text = ctx.getString(R.string.review_subtitle, minutes, cameras, s.uploadedCount, status)
 
-            val playable = s.rearClips.isNotEmpty() || s.frontClips.isNotEmpty()
+            val playable = s.rearClips.isNotEmpty() || s.frontClips.isNotEmpty() || s.audioClips.isNotEmpty()
             holder.b.localNote.isVisible = !playable
             holder.b.play.isEnabled = playable
             holder.b.play.setOnClickListener { play(s) }
             holder.b.root.setOnClickListener { if (playable) play(s) }
+            holder.b.report.isEnabled = !s.isRecording
+            holder.b.report.setOnClickListener { openReport(s) }
             holder.b.cloud.setOnClickListener { openInCloud(s) }
             holder.b.delete.isEnabled = !s.isRecording
             holder.b.delete.setOnClickListener { confirmDelete(s) }

@@ -104,6 +104,43 @@ class Prefs(context: Context) {
         get() = sp.getLong("last_upload_at", 0)
         set(v) = sp.edit().putLong("last_upload_at", v).apply()
 
+    /** Dropbox space when last checked, or null if it never has been. */
+    var cloudSpace: CloudSpace?
+        get() = sp.getLong("cloud_total", -1).takeIf { it >= 0 }?.let { CloudSpace(sp.getLong("cloud_used", 0), it) }
+        set(v) = sp.edit().apply {
+            if (v == null) remove("cloud_total") else putLong("cloud_used", v.usedBytes).putLong("cloud_total", v.totalBytes)
+        }.apply()
+
+    /** Dropbox refused an upload because the account is full. */
+    var cloudFull: Boolean
+        get() = sp.getBoolean("cloud_full", false)
+        set(v) = sp.edit().putBoolean("cloud_full", v).apply()
+
+    /** Record sound only: far smaller, and useful in the dark or from a pocket. */
+    var audioOnly: Boolean
+        get() = sp.getBoolean("audio_only", false)
+        set(v) = sp.edit().putBoolean("audio_only", v).apply()
+
+    /** Lower the video quality when uploads can't keep up. */
+    var adaptToSignal: Boolean
+        get() = sp.getBoolean("adapt_to_signal", true)
+        set(v) = sp.edit().putBoolean("adapt_to_signal", v).apply()
+
+    /** When storage is nearly full, delete clips that are already in Dropbox. */
+    var autoFreeStorage: Boolean
+        get() = sp.getBoolean("auto_free_storage", false)
+        set(v) = sp.edit().putBoolean("auto_free_storage", v).apply()
+
+    /** Have an independent service certify when each clip existed. */
+    var trustedTimestamps: Boolean
+        get() = sp.getBoolean("trusted_timestamps", true)
+        set(v) = sp.edit().putBoolean("trusted_timestamps", v).apply()
+
+    /** Begin recording (after a short countdown) whenever the app is opened from its icon or by voice. */
+    var startOnOpen: Boolean
+        get() = sp.getBoolean("start_on_open", false)
+        set(v) = sp.edit().putBoolean("start_on_open", v).apply()
+
     /** Text contacts again when recording stops. */
     var smsOnStop: Boolean
         get() = sp.getBoolean("sms_on_stop", true)

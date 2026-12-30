@@ -52,9 +52,15 @@ class DropboxUploader(private val context: Context) : CloudUploader {
             .put("md5", chunk.md5)
             .put("description", chunk.description)
         // Bytes, not a String: OkHttp appends "; charset=utf-8" to String bodies, which Dropbox rejects.
-        upload(path.removeSuffix(".mp4") + ".json", sidecar.toString(2).toByteArray().toRequestBody(octet), mode = "overwrite")
+        upload(path.substringBeforeLast('.') + ".json", sidecar.toString(2).toByteArray().toRequestBody(octet), mode = "overwrite")
         return meta.optString("path_display", path)
     }
+
+    override suspend fun uploadExtra(session: File, file: File) {
+        upload("/${session.name}/${file.name}", file.asRequestBody(octet), mode = "overwrite")
+    }
+
+    override suspend fun space(): CloudSpace = parseSpace(rpc("users/get_space_usage", null))
 
     override suspend fun shareSessionLink(session: File): String {
         val path = "/" + session.name
@@ -84,10 +90,11 @@ class DropboxUploader(private val context: Context) : CloudUploader {
         return execute(req, allowConflict = false)
     }
 
-    private fun rpc(endpoint: String, args: JSONObject, allowConflict: Boolean = false): JSONObject {
+    private fun rpc(endpoint: String, args: JSONObject?, allowConflict: Boolean = false): JSONObject {
         val req = Request.Builder()
             .url("https://api.dropboxapi.com/2/$endpoint")
-            .post(args.toString().toByteArray().toRequestBody(json))
+            // Endpoints without arguments take a literal JSON null.
+            .post((args?.toString() ?: "null").toByteArray().toRequestBody(json))
         return execute(req, allowConflict)
     }
 
@@ -105,6 +112,7 @@ class DropboxUploader(private val context: Context) : CloudUploader {
                     )
                     resp.code == 401 && attempt == 0 -> Unit // token expired early; refresh and retry
                     resp.code == 401 -> throw CloudAuthRequiredException("Dropbox rejected the access token")
+                    resp.code == 409 && "insufficient_space" in body -> throw CloudFullException()
                     resp.code == 409 && allowConflict -> return JSONObject()
                     else -> throw IOException("Dropbox HTTP ${resp.code}: ${body.take(300)}")
                 }
@@ -115,6 +123,19 @@ class DropboxUploader(private val context: Context) : CloudUploader {
 
     companion object {
         private const val BLOCK = 4 * 1024 * 1024
+
+        /** Reads a get_space_usage answer. On a team account the member's own limit applies if set. */
+        fun parseSpace(json: JSONObject): CloudSpace {
+            val used = json.getLong("used")
+            val allocation = json.getJSONObject("allocation")
+            val allocated = allocation.getLong("allocated")
+            if (allocation.optString(".tag") != "team") return CloudSpace(used, allocated)
+            val memberLimit = allocation.optLong("user_within_team_space_allocated")
+            val team = CloudSpace(allocation.optLong("used"), allocated)
+            if (memberLimit <= 0) return team
+            val member = CloudSpace(allocation.optLong("user_within_team_space_used_cached", used), memberLimit)
+            return if (member.freeBytes < team.freeBytes) member else team
+        }
 
         /** Dropbox content hash: SHA-256 over the concatenated SHA-256 of each 4 MB block. */
         fun contentHash(file: File): String {

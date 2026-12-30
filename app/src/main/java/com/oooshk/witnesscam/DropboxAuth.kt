@@ -55,6 +55,8 @@ object DropboxAuth {
         // Refresh a minute early so a token never expires mid-upload.
         prefs.dropboxAccessExpiryMs = (credential.expiresAt ?: 0L) - 60_000
         prefs.dropboxAccountName = null
+        prefs.cloudSpace = null
+        prefs.cloudFull = false
         return true
     }
 
@@ -112,5 +114,7 @@ object DropboxAuth {
         prefs.dropboxRefreshToken = null
         prefs.dropboxAccessToken = null
         prefs.dropboxAccountName = null
+        prefs.cloudSpace = null
+        prefs.cloudFull = false
     }
 }

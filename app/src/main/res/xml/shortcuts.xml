@@ -1,0 +1,28 @@
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut
+        android:shortcutId="record"
+        android:enabled="true"
+        android:icon="@drawable/ic_shortcut_record"
+        android:shortcutLongLabel="@string/shortcut_record"
+        android:shortcutShortLabel="@string/shortcut_record">
+        <intent
+            android:action="com.oooshk.witnesscam.action.START"
+            android:targetClass="com.oooshk.witnesscam.MainActivity"
+            android:targetPackage="com.oooshk.witnesscam" />
+    </shortcut>
+    <shortcut
+        android:shortcutId="audio"
+        android:enabled="true"
+        android:icon="@drawable/ic_mic"
+        android:shortcutLongLabel="@string/shortcut_audio"
+        android:shortcutShortLabel="@string/shortcut_audio">
+        <intent
+            android:action="com.oooshk.witnesscam.action.START"
+            android:targetClass="com.oooshk.witnesscam.MainActivity"
+            android:targetPackage="com.oooshk.witnesscam">
+            <extra
+                android:name="audio_only"
+                android:value="true" />
+        </intent>
+    </shortcut>
+</shortcuts>

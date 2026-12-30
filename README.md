@@ -14,6 +14,20 @@ If the phone is taken or broken, everything up to the last few seconds is alread
 - **Recordings screen**: lists every session with its length, cameras and upload status. Play a session
   back clip after clip, switch between the rear and front views, open it in the cloud, or delete it
   from the phone. PIN-protected when a PIN is set.
+- **Warnings before it's too late**: tells you when Dropbox is full or nearly full (a free 2 GB account
+  holds roughly an hour of front and rear footage), or when phone storage or battery is low.
+- **Keeps going on a weak signal or a full phone**: lowers video quality when uploads can't keep up, and
+  drops to the rear camera at lower quality when phone storage is nearly gone. Optionally deletes
+  clips already in Dropbox to make room.
+- **Sound-only mode**: much smaller files, for the dark or a pocket.
+- **Independent proof of time**: a public timestamp authority (Sectigo, or FreeTSA as a backup) signs each
+  clip's fingerprint, proving the clip existed then. Only the fingerprint is sent, never footage.
+- **Notes and PDF report**: write down what happened, then create a report with times, a route map and every
+  clip's fingerprint and proof. Notes and reports stay on the phone unless you share them.
+- **Know your rights**: short general guidance for US stops, with links to the ACLU.
+- **Quick start**: long-press the app icon for **Start recording** or **Record sound only**. Optionally,
+  opening the app starts recording after 3 seconds, so "Hey Google, open WitnessCam" works as a
+  voice start.
 - **Burned-in stamp**: date, time, time zone, GPS coordinates and accuracy drawn onto the video
   itself, so the stamp can't be stripped from the file.
 - **Upload while recording**: video is cut into chunks (10 s by default, adjustable) and each chunk
@@ -94,6 +108,11 @@ install over the old version only if they're signed with the same key.
   and tile open the app to start recording. After that you can turn the screen off.
 - There is a brief gap (typically well under a second) between chunks while one file is finalized
   and the next one starts.
+- When the quality changes during a recording, the cameras restart and a second or two is lost. It
+  changes at most once every minute or so.
+- There's no way to delete footage from Dropbox inside WitnessCam, on purpose: nobody holding the phone
+  can use the app to erase it. Use the Dropbox app or dropbox.com.
+- Creating a report downloads map images for the route from OpenStreetMap, which reveals that area to it.
 - Running front and rear cameras together depends on the phone's hardware. Phones that can't do it
   record from the rear camera only. The status bar in the app shows which mode is active. Some phones
   lower the resolution when both cameras run at once.
@@ -101,6 +120,20 @@ install over the old version only if they're signed with the same key.
   cameras). Delete old sessions from the Recordings screen, or turn on "Delete clips from the phone
   after a verified upload" in Settings.
 - If the phone is powered off or force-stopped mid-chunk, that last chunk may be lost.
+
+## Checking a recording's proof
+
+Next to the clips in Dropbox, `proof_NNNN.txt` lists clip fingerprints and `proof_NNNN.tsr` is the
+authority's signed RFC 3161 timestamp for that list. On a computer, in the downloaded folder:
+
+```
+sha256sum -c proof_0001.txt
+openssl ts -verify -data proof_0001.txt -in proof_0001.tsr -CApath /etc/ssl/certs
+```
+
+The first shows the clips are unchanged and the second shows the list was signed. To see
+when, run `openssl ts -reply -in proof_0001.tsr -text`. FreeTSA proofs need its CA certificate from
+<https://freetsa.org> instead of `-CApath`.
 
 ## Disclaimer
 
@@ -142,5 +175,8 @@ lawful orders. Check the laws where you live and drive.
 | `UploadWorker.kt` | WorkManager job that uploads and verifies chunks |
 | `Cloud.kt` | Upload interface |
 | `DropboxUploader.kt` / `DropboxAuth.kt` | Dropbox API v2 uploads/sharing; sign-in via the Dropbox SDK (PKCE) |
+| `CapturePolicy.kt` / `Health.kt` | When to change recording quality; battery, storage and Dropbox warnings |
+| `TimestampProofs.kt` / `TimestampClient.kt` | Trusted timestamps (RFC 3161) |
+| `IncidentReport.kt` / `RouteMap.kt` / `IncidentActivity.kt` | Notes and PDF report |
 | `SmsAlerter.kt` | Emergency-contact text message |
 | `RecordTileService.kt` / `RecordWidgetProvider.kt` | Quick Settings tile and home-screen widget |

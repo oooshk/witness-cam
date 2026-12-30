@@ -12,6 +12,7 @@ import android.os.PowerManager
 import android.provider.ContactsContract.CommonDataKinds.Phone
 import android.provider.Settings
 import android.text.InputType
+import android.text.format.Formatter
 import android.widget.EditText
 import android.widget.FrameLayout
 import android.widget.Toast
@@ -66,6 +67,11 @@ class SettingsActivity : AppCompatActivity() {
         binding.segmentSeconds.setText(prefs.segmentSeconds.toString())
         binding.dualCamera.isChecked = prefs.dualCamera
         if (prefs.dualCamera) prefs.dualDisabledAfterCrash = false
+        binding.audioOnly.isChecked = prefs.audioOnly
+        binding.adaptToSignal.isChecked = prefs.adaptToSignal
+        binding.autoFreeStorage.isChecked = prefs.autoFreeStorage
+        binding.trustedTimestamps.isChecked = prefs.trustedTimestamps
+        binding.startOnOpen.isChecked = prefs.startOnOpen
         binding.widgetDoubleTap.isChecked = prefs.widgetDoubleTap
         binding.wifiOnly.isChecked = prefs.wifiOnly
         binding.deleteAfterUpload.isChecked = prefs.deleteAfterUpload
@@ -136,7 +142,12 @@ class SettingsActivity : AppCompatActivity() {
         val connected = Cloud.isConnected(this)
         binding.dropboxSignIn.setText(if (connected) R.string.dropbox_sign_out else R.string.dropbox_sign_in)
         binding.cloudStatus.setText(if (connected) R.string.dropbox_status_connected else R.string.dropbox_status_not_connected)
+        renderSpace()
         if (connected) {
+            lifecycleScope.launch {
+                withContext(Dispatchers.IO) { Cloud.refreshSpace(this@SettingsActivity) }
+                renderSpace()
+            }
             lifecycleScope.launch {
                 val name = withContext(Dispatchers.IO) { DropboxAuth.accountName(this@SettingsActivity) }
                 if (name != null && Cloud.isConnected(this@SettingsActivity)) {
@@ -144,6 +155,19 @@ class SettingsActivity : AppCompatActivity() {
                 }
             }
         }
+    }
+
+    private fun renderSpace() {
+        val space = prefs.cloudSpace.takeIf { Cloud.isConnected(this) }
+        binding.cloudSpace.isVisible = space != null
+        if (space == null) return
+        val perMinute = CapturePolicy.bytesPerMinute(prefs.audioOnly, prefs.dualCamera)
+        binding.cloudSpace.text = getString(
+            R.string.cloud_space,
+            Formatter.formatShortFileSize(this, space.freeBytes),
+            Formatter.formatShortFileSize(this, space.totalBytes),
+            space.freeBytes / perMinute,
+        )
     }
 
     private fun renderPinStatus() {
@@ -172,6 +196,11 @@ class SettingsActivity : AppCompatActivity() {
 
         prefs.segmentSeconds = binding.segmentSeconds.text.toString().toIntOrNull() ?: 10
         prefs.dualCamera = binding.dualCamera.isChecked
+        prefs.audioOnly = binding.audioOnly.isChecked
+        prefs.adaptToSignal = binding.adaptToSignal.isChecked
+        prefs.autoFreeStorage = binding.autoFreeStorage.isChecked
+        prefs.trustedTimestamps = binding.trustedTimestamps.isChecked
+        prefs.startOnOpen = binding.startOnOpen.isChecked
         prefs.widgetDoubleTap = binding.widgetDoubleTap.isChecked
         RecordWidgetProvider.updateAll(this)
         prefs.wifiOnly = binding.wifiOnly.isChecked

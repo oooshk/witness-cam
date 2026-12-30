@@ -29,7 +29,7 @@ class PlayerActivity : AppCompatActivity() {
             finish()
             return
         }
-        rear = session.rearClips
+        rear = session.rearClips.ifEmpty { session.audioClips }
         front = session.frontClips
 
         player = ExoPlayer.Builder(this).build()
@@ -53,7 +53,7 @@ class PlayerActivity : AppCompatActivity() {
         if (clips.isEmpty()) return
         showingFront = front
         val items = clips.map {
-            MediaItem.Builder().setUri(Uri.fromFile(it)).setMimeType(MimeTypes.VIDEO_MP4).setMediaId(it.name).build()
+            MediaItem.Builder().setUri(Uri.fromFile(it)).setMimeType(if (isAudio(it)) MimeTypes.AUDIO_MP4 else MimeTypes.VIDEO_MP4).setMediaId(it.name).build()
         }
         player.setMediaItems(items, index.coerceIn(0, items.lastIndex), positionMs)
         player.prepare()
@@ -68,9 +68,18 @@ class PlayerActivity : AppCompatActivity() {
         val started = ChunkStore.readMeta(clip).optString("startedAt")
         binding.label.text = getString(
             R.string.player_label, i + 1, clips.size,
-            getString(if (showingFront) R.string.camera_front else R.string.camera_rear), started,
+            getString(
+                when {
+                    isAudio(clip) -> R.string.camera_audio
+                    showingFront -> R.string.camera_front
+                    else -> R.string.camera_rear
+                }
+            ),
+            started,
         )
     }
+
+    private fun isAudio(clip: File) = "_audio" in clip.name
 
     override fun onSaveInstanceState(outState: Bundle) {
         super.onSaveInstanceState(outState)

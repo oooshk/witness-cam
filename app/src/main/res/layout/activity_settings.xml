@@ -43,6 +43,14 @@
                         android:layout_marginTop="8dp"
                         android:textAppearance="?attr/textAppearanceBodyMedium" />
 
+                    <TextView
+                        style="@style/SettingsNote"
+                        android:id="@+id/cloud_space" />
+
+                    <TextView
+                        style="@style/SettingsNote"
+                        android:text="@string/cloud_delete_note" />
+
                     <com.google.android.material.button.MaterialButton
                         android:id="@+id/dropbox_sign_in"
                         style="?attr/materialButtonOutlinedStyle"
@@ -121,6 +129,53 @@
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content" android:layout_marginTop="8dp"
                         android:text="@string/dual_camera" />
+
+                    <com.google.android.material.materialswitch.MaterialSwitch
+                        android:id="@+id/audio_only"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="8dp"
+                        android:text="@string/audio_only" />
+
+                    <TextView
+                        style="@style/SettingsNote"
+                        android:text="@string/audio_only_note" />
+
+                    <com.google.android.material.materialswitch.MaterialSwitch
+                        android:id="@+id/adapt_to_signal"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="8dp"
+                        android:text="@string/adapt_to_signal" />
+
+                    <com.google.android.material.materialswitch.MaterialSwitch
+                        android:id="@+id/auto_free_storage"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="8dp"
+                        android:text="@string/auto_free_storage" />
+
+                    <com.google.android.material.materialswitch.MaterialSwitch
+                        android:id="@+id/start_on_open"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="8dp"
+                        android:text="@string/start_on_open" />
+
+                    <TextView
+                        style="@style/SettingsNote"
+                        android:text="@string/start_on_open_note" />
+
+                    <com.google.android.material.materialswitch.MaterialSwitch
+                        android:id="@+id/trusted_timestamps"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="8dp"
+                        android:text="@string/trusted_timestamps" />
+
+                    <TextView
+                        style="@style/SettingsNote"
+                        android:text="@string/trusted_timestamps_note" />
 
                 </LinearLayout>
             </com.google.android.material.card.MaterialCardView>

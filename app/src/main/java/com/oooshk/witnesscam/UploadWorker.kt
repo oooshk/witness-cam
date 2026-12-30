@@ -18,6 +18,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.File
+import java.io.IOException
 import java.util.concurrent.TimeUnit
 
 /** Drains the on-device chunk queue to the selected cloud, oldest first, verifying each upload. */
@@ -28,33 +29,110 @@ class UploadWorker(context: Context, params: WorkerParameters) : CoroutineWorker
         val uploader = try {
             Cloud.uploader(applicationContext)
         } catch (e: CloudAuthRequiredException) {
-            recordError(prefs, "Cloud account not connected", e)
-            Notifications.cloudNeedsAuth(applicationContext)
-            return@withContext Result.failure()
+            return@withContext notConnected(prefs, e)
         }
 
-        var failed = 0
-        for (session in ChunkStore.sessions(applicationContext)) {
-            for (chunk in ChunkStore.readyChunks(session)) {
+        val failed = mutableSetOf<File>()
+        try {
+            while (true) {
+                val chunk = nextChunk(failed) ?: break
+                val session = chunk.parentFile!!
                 try {
                     uploadChunk(uploader, prefs, session, chunk)
                     prefs.lastUploadError = null
                     prefs.lastUploadAtMs = System.currentTimeMillis()
-                } catch (e: CloudAuthRequiredException) {
-                    recordError(prefs, "Cloud account not connected", e)
-                    Notifications.cloudNeedsAuth(applicationContext)
-                    return@withContext Result.failure()
+                    prefs.cloudFull = false
                 } catch (e: CancellationException) {
+                    throw e
+                } catch (e: CloudAuthRequiredException) {
+                    throw e
+                } catch (e: CloudFullException) {
                     throw e
                 } catch (e: Exception) {
                     // One bad chunk mustn't block the rest; it's retried on the next run.
-                    failed++
+                    failed += chunk
                     recordError(prefs, "Upload of ${session.name}/${chunk.name} failed", e)
                 }
                 RecordingService.notifyUploadProgress(applicationContext)
+                stampSession(prefs, session, wait = true)
+            }
+            val extrasDone = ChunkStore.sessions(applicationContext).filterNot { settledFile(it).exists() }.map { session ->
+                val live = session == RecordingService.currentSessionDir
+                val done = stampSession(prefs, session, wait = live) and uploadExtras(uploader, session)
+                if (done && !live && ChunkStore.readyChunks(session).isEmpty()) settledFile(session).createNewFile()
+                done
+            }.all { it }
+            when {
+                failed.isNotEmpty() -> Result.retry()
+                // Proofs are a bonus: don't keep waking the phone for them indefinitely.
+                !extrasDone && runAttemptCount < MAX_EXTRA_ATTEMPTS -> Result.retry()
+                else -> Result.success()
+            }
+        } catch (e: CloudAuthRequiredException) {
+            notConnected(prefs, e)
+        } catch (e: CloudFullException) {
+            prefs.cloudFull = true
+            recordError(prefs, "Upload stopped", e)
+            Notifications.warn(applicationContext, Health.Warning.CLOUD_FULL)
+            Result.retry()
+        }
+    }
+
+    /** The recording in progress goes first, so an old backlog can't hold up live footage. */
+    private fun nextChunk(skip: Set<File>): File? {
+        val live = RecordingService.currentSessionDir
+        return ChunkStore.sessions(applicationContext).sortedByDescending { it == live }
+            .firstNotNullOfOrNull { session -> ChunkStore.readyChunks(session).firstOrNull { it !in skip } }
+    }
+
+    private fun notConnected(prefs: Prefs, e: CloudAuthRequiredException): Result {
+        recordError(prefs, "Cloud account not connected", e)
+        Notifications.cloudNeedsAuth(applicationContext)
+        return Result.failure()
+    }
+
+    /**
+     * Gets a trusted timestamp for clips that don't have one. With [wait], clips are left to
+     * collect for a while between requests, to be fair to a free public service. Returns false if
+     * it should be tried again.
+     */
+    private fun stampSession(prefs: Prefs, session: File, wait: Boolean): Boolean {
+        if (!prefs.trustedTimestamps) return true
+        val now = System.currentTimeMillis()
+        if (wait && now - lastStampMs < STAMP_INTERVAL_MS) return true
+        return try {
+            if (TimestampProofs().stampPending(session)) lastStampMs = now
+            true
+        } catch (e: Exception) {
+            lastStampMs = now
+            Diagnostics.log(applicationContext, "Trusted timestamp for ${session.name} failed", e)
+            false
+        }
+    }
+
+    /** Marks a finished recording with nothing left to stamp or upload, so later runs can skip it. */
+    private fun settledFile(session: File) = File(session, "settled")
+
+    /** Uploads proofs and, once a recording has ended, its GPS track. */
+    private suspend fun uploadExtras(uploader: CloudUploader, session: File): Boolean {
+        val log = File(session, "extras.log")
+        val done = log.takeIf { it.exists() }?.readLines()?.toSet().orEmpty()
+        val track = TrackLog.file(session).takeIf { it.exists() && session != RecordingService.currentSessionDir }
+        for (file in TimestampProofs.files(session) + listOfNotNull(track)) {
+            if (file.name in done) continue
+            try {
+                uploader.uploadExtra(session, file)
+                log.appendText(file.name + "\n")
+            } catch (e: CloudAuthRequiredException) {
+                throw e
+            } catch (e: CloudFullException) {
+                throw e
+            } catch (e: IOException) {
+                Diagnostics.log(applicationContext, "Upload of ${session.name}/${file.name} failed", e)
+                return false
             }
         }
-        if (failed > 0) Result.retry() else Result.success()
+        return true
     }
 
     private fun recordError(prefs: Prefs, what: String, e: Throwable) {
@@ -86,13 +164,16 @@ class UploadWorker(context: Context, params: WorkerParameters) : CoroutineWorker
             "startedAtMs" to meta.optLong("startedAtMs").toString(),
         )
 
+        // Stored before uploading, so the clip can be timestamped even if the upload fails.
+        ChunkStore.writeMeta(chunk, meta.put("file", chunk.name).put("sha256", sha256))
+
         val remote = uploader.upload(ChunkUpload(session, chunk, sha256, md5, description, props))
         Log.i(TAG, "Uploaded ${session.name}/${chunk.name} -> $remote")
 
         File(session, "uploaded.log").appendText("${chunk.name}\t$remote\t$sha256\n")
+        ChunkStore.writeMeta(chunk, ChunkStore.readMeta(chunk).put("uploadedAtMs", System.currentTimeMillis()))
         if (prefs.deleteAfterUpload) {
             chunk.delete()
-            ChunkStore.metaFile(chunk).delete()
         } else {
             chunk.renameTo(File(session, chunk.name + ".uploaded"))
         }
@@ -100,6 +181,11 @@ class UploadWorker(context: Context, params: WorkerParameters) : CoroutineWorker
 
     companion object {
         private const val TAG = "UploadWorker"
+        private const val STAMP_INTERVAL_MS = 30_000L
+        private const val MAX_EXTRA_ATTEMPTS = 10
+
+        @Volatile
+        private var lastStampMs = 0L
         private const val UNIQUE = "witnesscam-upload"
 
         fun enqueue(context: Context) = enqueue(context, ExistingWorkPolicy.APPEND_OR_REPLACE)

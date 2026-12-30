@@ -14,7 +14,11 @@ import com.google.android.gms.location.LocationServices
 import com.google.android.gms.location.Priority
 
 /** Keeps the most recent GPS fix while recording so it can be burned into the video. */
-class LocationTracker(private val context: Context) {
+class LocationTracker(
+    private val context: Context,
+    /** Called on the main thread with every new fix while tracking. */
+    private val onFix: (Location) -> Unit = {},
+) {
     private val client = LocationServices.getFusedLocationProviderClient(context)
 
     @Volatile
@@ -23,7 +27,10 @@ class LocationTracker(private val context: Context) {
 
     private val callback = object : LocationCallback() {
         override fun onLocationResult(result: LocationResult) {
-            result.lastLocation?.let { last = it }
+            result.lastLocation?.let {
+                last = it
+                onFix(it)
+            }
         }
     }
 

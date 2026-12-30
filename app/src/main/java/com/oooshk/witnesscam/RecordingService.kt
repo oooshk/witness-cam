@@ -40,6 +40,8 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import org.json.JSONObject
 import java.io.File
 import java.text.SimpleDateFormat
@@ -49,6 +51,7 @@ import java.util.Locale
 data class RecorderStatus(
     val recording: Boolean = false,
     val dualCamera: Boolean = false,
+    val mode: CaptureMode = CaptureMode.FULL,
     val startedAtMs: Long = 0,
     val segmentsRecorded: Int = 0,
     val pendingUploads: Int = 0,
@@ -85,8 +88,16 @@ class RecordingService : LifecycleService() {
     private var provider: ProcessCameraProvider? = null
     private val outputs = mutableListOf<CameraOutput>()
     private var segmentIndex = 0
+    private var audio: AudioChunkRecorder? = null
+    private var audioPart: File? = null
+
+    /** Camera chunks that are recording or still being written out. */
+    private var openChunks = 0
+    private var mode = CaptureMode.FULL
+    private var modeChangedAtMs = 0L
     private var segmentJob: Job? = null
     private var alertsJob: Job? = null
+    private var healthJob: Job? = null
     private var starting = false
 
     /** Turns unexpected recording errors into a clean stop instead of an app crash. */
@@ -104,28 +115,31 @@ class RecordingService : LifecycleService() {
     override fun onCreate() {
         super.onCreate()
         prefs = Prefs(this)
-        location = LocationTracker(this)
+        location = LocationTracker(this) { fix ->
+            currentSessionDir?.let { dir -> runCatching { TrackLog.append(dir, fix) } }
+        }
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         super.onStartCommand(intent, flags, startId)
         when (intent?.action) {
             ACTION_STOP -> stopEverything()
-            else -> startEverything()
+            else -> startEverything(prefs.audioOnly || intent?.getBooleanExtra(EXTRA_AUDIO_ONLY, false) == true)
         }
         // The camera can't be reopened from the background, so don't ask to be restarted.
         return START_NOT_STICKY
     }
 
-    private fun startEverything() {
+    private fun startEverything(audioOnly: Boolean) {
         if (_status.value.recording || starting) return
-        if (!hasPermission(Manifest.permission.CAMERA) || !hasPermission(Manifest.permission.RECORD_AUDIO)) {
+        if ((!audioOnly && !hasPermission(Manifest.permission.CAMERA)) || !hasPermission(Manifest.permission.RECORD_AUDIO)) {
             _status.update { it.copy(error = getString(R.string.error_permissions)) }
             stopSelf()
             return
         }
 
-        var types = ServiceInfo.FOREGROUND_SERVICE_TYPE_CAMERA or ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE
+        var types = ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE
+        if (!audioOnly) types = types or ServiceInfo.FOREGROUND_SERVICE_TYPE_CAMERA
         if (location.hasPermission()) types = types or ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION
         try {
             ServiceCompat.startForeground(this, Notifications.RECORDING_ID, Notifications.recording(this, 0), types)
@@ -146,20 +160,28 @@ class RecordingService : LifecycleService() {
         starting = true
         lifecycleScope.launch(errorHandler) {
             try {
-                val dual = bindCameras()
+                mode = when {
+                    audioOnly -> CaptureMode.AUDIO
+                    // Already out of space: don't start in a mode that can't last.
+                    freeStorage() < CapturePolicy.STORAGE_CRITICAL_BYTES -> CaptureMode.REAR_ONLY
+                    else -> CaptureMode.FULL
+                }
+                val dual = bindCameras(mode)
                 val now = System.currentTimeMillis()
+                modeChangedAtMs = now
                 val dir = ChunkStore.newSessionDir(this@RecordingService, SESSION_FORMAT.format(Date(now)))
                 currentSessionDir = dir
                 ChunkStore.writeSessionInfo(dir, now, dual)
                 segmentIndex = 0
                 _status.value = RecorderStatus(
-                    recording = true, dualCamera = dual, startedAtMs = now,
+                    recording = true, dualCamera = dual, mode = mode, startedAtMs = now,
                     pendingUploads = ChunkStore.pendingCount(this@RecordingService),
                 )
                 startSegment(dir)
                 segmentJob = launch { rotateSegments(dir) }
                 RecordWidgetProvider.updateAll(this@RecordingService)
                 alertsJob = launch { sendAlerts(dir, now) }
+                healthJob = launch { watchHealth() }
             } catch (e: Exception) {
                 failRecording("Failed to start recording", e)
             } finally {
@@ -171,14 +193,25 @@ class RecordingService : LifecycleService() {
     /**
      * Binds the cameras. When the phone supports it and the user hasn't turned it off, the front
      * camera records to its own files alongside the rear camera; otherwise only the rear camera
-     * records. Returns true in dual-camera mode.
+     * records. Returns true if both cameras are recording.
      */
-    private suspend fun bindCameras(): Boolean {
+    private suspend fun bindCameras(mode: CaptureMode): Boolean {
+        if (mode == CaptureMode.AUDIO) {
+            audio = AudioChunkRecorder(this)
+            return false
+        }
         val provider = ProcessCameraProvider.getInstance(this).await().also { provider = it }
         provider.unbindAll()
         outputs.clear()
 
-        val pair = if (prefs.dualCamera) {
+        val fullQuality = mode == CaptureMode.FULL
+        val rearBitrate = if (fullQuality) VIDEO_BITRATE else REDUCED_VIDEO_BITRATE
+        val frontBitrate = if (fullQuality) FRONT_VIDEO_BITRATE else REDUCED_FRONT_VIDEO_BITRATE
+        val quality = if (fullQuality) Quality.HD else Quality.SD
+        prefs.dualAttemptActive = false
+        frontPreviewUseCase = null
+
+        val pair = if (prefs.dualCamera && mode != CaptureMode.REAR_ONLY) {
             provider.availableConcurrentCameraInfos.firstOrNull { infos ->
                 infos.any { it.isBack() } && infos.any { it.isFront() }
             }
@@ -189,8 +222,8 @@ class RecordingService : LifecycleService() {
             // Cleared on a normal stop; if the app dies first, the next start falls back to one camera.
             prefs.dualAttemptActive = true
             try {
-                val rear = newOutput(TAG_REAR, VIDEO_BITRATE, withAudio = true).also { outputs += it }
-                val front = newOutput(TAG_FRONT, FRONT_VIDEO_BITRATE, withAudio = false).also { outputs += it }
+                val rear = newOutput(TAG_REAR, quality, rearBitrate, withAudio = true).also { outputs += it }
+                val front = newOutput(TAG_FRONT, quality, frontBitrate, withAudio = false).also { outputs += it }
                 val rearPreview = newPreview().also { rearPreviewUseCase = it; it.setSurfaceProvider(rearSurfaceProvider) }
                 val frontPreview = newPreview().also { frontPreviewUseCase = it; it.setSurfaceProvider(frontSurfaceProvider) }
                 // Separate use cases per camera ("non-composition" mode): each camera records its
@@ -213,7 +246,7 @@ class RecordingService : LifecycleService() {
         }
 
         val hasBack = provider.hasCamera(CameraSelector.DEFAULT_BACK_CAMERA)
-        val output = newOutput(if (hasBack) TAG_REAR else TAG_FRONT, VIDEO_BITRATE, withAudio = true)
+        val output = newOutput(if (hasBack) TAG_REAR else TAG_FRONT, quality, rearBitrate, withAudio = true)
         val preview = newPreview().also { rearPreviewUseCase = it; it.setSurfaceProvider(rearSurfaceProvider) }
         provider.bindToLifecycle(
             this,
@@ -224,10 +257,10 @@ class RecordingService : LifecycleService() {
         return false
     }
 
-    private fun newOutput(tag: String, bitrate: Int, withAudio: Boolean): CameraOutput {
+    private fun newOutput(tag: String, quality: Quality, bitrate: Int, withAudio: Boolean): CameraOutput {
         val recorder = Recorder.Builder()
             .setQualitySelector(
-                QualitySelector.from(Quality.HD, FallbackStrategy.lowerQualityOrHigherThan(Quality.SD))
+                QualitySelector.from(quality, FallbackStrategy.lowerQualityOrHigherThan(Quality.SD))
             )
             .setTargetVideoEncodingBitRate(bitrate)
             .build()
@@ -261,6 +294,7 @@ class RecordingService : LifecycleService() {
         segmentIndex++
         val index = segmentIndex
         val startedAt = System.currentTimeMillis()
+        audio?.let { startAudio(dir, it, index, startedAt) }
         for (output in outputs) {
             try {
                 startOutput(dir, output, index, startedAt)
@@ -278,26 +312,47 @@ class RecordingService : LifecycleService() {
 
     @SuppressLint("MissingPermission")
     private fun startOutput(dir: File, output: CameraOutput, index: Int, startedAt: Long) {
-        val part = ChunkStore.partFile(dir, index, output.tag)
-        ChunkStore.writeMeta(part, JSONObject().apply {
-            put("startedAtMs", startedAt)
-            put("startedAt", STAMP_FORMAT.format(Date(startedAt)))
-            put("camera", output.tag)
-            location.last?.let { put("location", "%.6f,%.6f".format(Locale.US, it.latitude, it.longitude)) }
-        })
+        val part = newPart(dir, index, output.tag, startedAt)
         var pending = output.capture.output.prepareRecording(this, FileOutputOptions.Builder(part).build())
         if (output.withAudio) pending = pending.withAudioEnabled()
         output.recording = pending.start(ContextCompat.getMainExecutor(this)) { event ->
-            if (event is VideoRecordEvent.Finalize) onSegmentFinalized(part, event, countIt = output.withAudio)
+            if (event is VideoRecordEvent.Finalize) {
+                openChunks--
+                onSegmentFinalized(part, event, countIt = output.withAudio)
+            }
         }
+        openChunks++
+    }
+
+    private fun startAudio(dir: File, recorder: AudioChunkRecorder, index: Int, startedAt: Long) {
+        val part = newPart(dir, index, ChunkStore.TAG_AUDIO, startedAt)
+        recorder.start(part)
+        audioPart = part
+    }
+
+    /** Creates the metadata for a new chunk and returns the file to record it into. */
+    private fun newPart(dir: File, index: Int, tag: String, startedAt: Long): File {
+        val part = ChunkStore.partFile(dir, index, tag)
+        ChunkStore.writeMeta(part, JSONObject().apply {
+            put("startedAtMs", startedAt)
+            put("startedAt", STAMP_FORMAT.format(Date(startedAt)))
+            put("camera", tag)
+            location.last?.let { put("location", "%.6f,%.6f".format(Locale.US, it.latitude, it.longitude)) }
+        })
+        return part
     }
 
     private fun onSegmentFinalized(part: File, event: VideoRecordEvent.Finalize, countIt: Boolean) {
         val usable = !event.hasError() || (event.error != VideoRecordEvent.Finalize.ERROR_NO_VALID_DATA &&
             event.error != VideoRecordEvent.Finalize.ERROR_INVALID_OUTPUT_OPTIONS)
         if (event.hasError()) Diagnostics.log(this, "Chunk ${part.name} finalized with error ${event.error}", event.cause)
+        finishChunk(part, usable, countIt)
+    }
 
+    /** Queues a finished chunk for upload, or discards it if it holds nothing. */
+    private fun finishChunk(part: File, usable: Boolean, countIt: Boolean) {
         if (usable && part.exists() && part.length() > 0) {
+            ChunkStore.writeMeta(part, ChunkStore.readMeta(part).put("endedAtMs", System.currentTimeMillis()))
             val done = File(part.parentFile, part.name.removeSuffix(".part"))
             part.renameTo(done)
             if (countIt) _status.update { it.copy(segmentsRecorded = it.segmentsRecorded + 1) }
@@ -311,6 +366,80 @@ class RecordingService : LifecycleService() {
 
     private fun stopRecordings() {
         outputs.forEach { it.recording?.stop(); it.recording = null }
+        audioPart?.let { part ->
+            audioPart = null
+            finishChunk(part, usable = audio?.stop() == true, countIt = true)
+        }
+    }
+
+    /** Restarts the cameras in [next] mode between two chunks. */
+    private suspend fun switchMode(next: CaptureMode) {
+        Diagnostics.log(this, "Recording quality: $mode -> $next")
+        // Let the last chunks finish writing before their cameras go away.
+        withTimeoutOrNull(3_000) { while (openChunks > 0) delay(50) }
+        provider?.unbindAll()
+        outputs.forEach { it.release() }
+        outputs.clear()
+        mode = next
+        modeChangedAtMs = System.currentTimeMillis()
+        val dual = try {
+            bindCameras(next)
+        } catch (e: IllegalStateException) {
+            retryRearOnly(e)
+        } catch (e: IllegalArgumentException) {
+            retryRearOnly(e)
+        }
+        _status.update { it.copy(dualCamera = dual, mode = mode) }
+    }
+
+    /** A failed quality change must not end the recording: fall back to the simplest setup. */
+    private suspend fun retryRearOnly(e: Exception): Boolean {
+        Diagnostics.log(this, "Changing recording quality failed; using the rear camera only", e)
+        provider?.unbindAll()
+        outputs.forEach { it.release() }
+        outputs.clear()
+        delay(500)
+        mode = CaptureMode.REAR_ONLY
+        return bindCameras(mode)
+    }
+
+    private suspend fun nextMode(dir: File): CaptureMode = withContext(Dispatchers.IO) {
+        if (prefs.autoFreeStorage && freeStorage() < CapturePolicy.STORAGE_LOW_BYTES) {
+            val freed = ChunkStore.deleteUploaded(
+                this@RecordingService, CapturePolicy.STORAGE_LOW_BYTES - freeStorage(),
+            )
+            if (freed > 0) Diagnostics.log(this@RecordingService, "Freed ${freed / 1_000_000} MB of uploaded clips")
+        }
+        // Front and rear files of the same chunk cover the same seconds.
+        val waiting = ChunkStore.readyChunks(dir).map { it.name.substringBeforeLast('_') }.distinct().size
+        CapturePolicy.next(
+            CapturePolicy.Input(
+                current = mode,
+                freeStorageBytes = freeStorage(),
+                backlogSeconds = waiting * prefs.segmentSeconds,
+                segmentSeconds = prefs.segmentSeconds,
+                canUpload = Health.canUpload(this@RecordingService),
+                adaptToSignal = prefs.adaptToSignal,
+                sinceChangeMs = System.currentTimeMillis() - modeChangedAtMs,
+            )
+        )
+    }
+
+    private fun freeStorage() = Health.freeStorage(this)
+
+    /** Notifies once per recording about each thing that threatens it. */
+    private suspend fun watchHealth() {
+        val told = mutableSetOf<Health.Warning>()
+        var checks = 0
+        while (true) {
+            // Battery and storage every 30 seconds, Dropbox space every 2 minutes.
+            withContext(Dispatchers.IO) {
+                if (checks++ % 4 == 0) Cloud.refreshSpace(this@RecordingService)
+                Health.check(this@RecordingService).filter { told.add(it) }
+                    .forEach { Notifications.warn(this@RecordingService, it) }
+            }
+            delay(30_000)
+        }
     }
 
     private suspend fun rotateSegments(dir: File) {
@@ -319,7 +448,9 @@ class RecordingService : LifecycleService() {
             if (!_status.value.recording) break
             // Recorder queues the next recording until the previous one finishes writing, so the
             // gap between chunks is only the time it takes to finalize the file.
+            val next = nextMode(dir)
             stopRecordings()
+            if (next != mode) switchMode(next)
             startSegment(dir)
         }
     }
@@ -368,11 +499,17 @@ class RecordingService : LifecycleService() {
         segmentJob = null
         alertsJob?.cancel()
         alertsJob = null
+        healthJob?.cancel()
+        healthJob = null
         stopRecordings()
+        audio = null
         prefs.dualAttemptActive = false
         _status.update { it.copy(recording = false) }
         RecordWidgetProvider.updateAll(this)
         if (wasRecording && prefs.smsOnStop) SmsAlerter.sendStopAlert(this, location.last, startedAt)
+        currentSessionDir?.let { dir ->
+            runCatching { ChunkStore.markSessionEnded(dir, System.currentTimeMillis()) }
+        }
         currentSessionDir = null
         location.stop()
         // Give the last segment a moment to finalize before the camera is released.
@@ -409,6 +546,9 @@ class RecordingService : LifecycleService() {
         const val ACTION_STOP = "com.oooshk.witnesscam.action.STOP"
         private const val VIDEO_BITRATE = 3_000_000
         private const val FRONT_VIDEO_BITRATE = 1_500_000
+        private const val REDUCED_VIDEO_BITRATE = 1_000_000
+        private const val REDUCED_FRONT_VIDEO_BITRATE = 500_000
+        const val EXTRA_AUDIO_ONLY = "audio_only"
         const val TAG_REAR = "rear"
         const val TAG_FRONT = "front"
 
@@ -435,9 +575,11 @@ class RecordingService : LifecycleService() {
             frontPreviewUseCase?.setSurfaceProvider(front)
         }
 
-        fun start(context: Context) {
+        fun start(context: Context, audioOnly: Boolean = false) {
             ContextCompat.startForegroundService(
-                context, Intent(context, RecordingService::class.java).setAction(ACTION_START)
+                context,
+                Intent(context, RecordingService::class.java).setAction(ACTION_START)
+                    .putExtra(EXTRA_AUDIO_ONLY, audioOnly),
             )
         }
 
