@@ -8,9 +8,15 @@ on:
 permissions:
   contents: write
 
+# A newer push replaces an unfinished build, so an older one can't finish last and be published as
+# the latest release.
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   build:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     env:
       # Set under Settings → Secrets and variables → Actions. Without the passphrase the build
       # still runs (debug-signed) but nothing is published.
