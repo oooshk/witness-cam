@@ -198,4 +198,29 @@
     <string name="rights_aclu_recording">ACLU: recording police</string>
     <string name="rights_aclu_stopped">ACLU: stopped by police</string>
     <string name="rights_aclu_state">Find your state\'s ACLU</string>
+
+    <string name="rights_country_uk">United Kingdom</string>
+    <string name="rights_country_us">United States</string>
+    <string name="rights_uk_disclaimer">General information, not legal advice. Written for England and Wales; the main differences in Scotland and Northern Ireland are below. Your safety comes first: you can complain about an unfair stop later, not at the roadside.</string>
+    <string name="rights_uk_driving_title">If you\'re driving</string>
+    <string name="rights_uk_driving">• Police can stop a vehicle for any reason. You must pull over when it\'s safe.\n• Never hold your phone while driving, even in traffic or at lights. It\'s an offence, and filming counts. Use a mount, and start recording once you\'re safely parked or by voice.\n• They can ask for your licence, insurance and MOT certificate. If you don\'t have them with you, you have 7 days to take them to a police station.\n• Drivers must give their name and address when asked.\n• You can be arrested for refusing a breath test without a reasonable excuse.</string>
+    <string name="rights_uk_stopped_title">If you\'re stopped on foot</string>
+    <string name="rights_uk_stopped">• Police can ask who you are, what you\'re doing and where you\'re going. You don\'t usually have to stop or answer, and refusing isn\'t on its own a reason to search or arrest you.\n• An officer in plain clothes must show you their warrant card.\n• Stay calm. You can ask: \"Am I being detained, or am I free to go?\"</string>
+    <string name="rights_uk_searches_title">Searches</string>
+    <string name="rights_uk_searches">• You can\'t refuse a search if police have reasonable grounds to suspect you\'re carrying drugs, a weapon, stolen property or something to commit a crime with. A senior officer can also approve searches in an area without those grounds.\n• Don\'t resist. You can say: \"I don\'t agree to this search, but I won\'t resist.\"\n• Before searching, they must tell you their name and station, what they\'re looking for, why, and the law that allows it.\n• Ask for a record of the search.\n• Being searched doesn\'t mean you\'re under arrest.</string>
+    <string name="rights_uk_recording_title">Recording and your phone</string>
+    <string name="rights_uk_recording">• It\'s legal to film police in a public place. Don\'t get in their way while you do it.\n• Police have no power to delete your footage or make you delete it.\n• They can\'t take your phone just because you filmed them, but they may be able to take it if they reasonably believe it holds evidence of a crime, or if you\'re arrested.\n• You don\'t have to give your PIN just because an officer asks. Refusing a formal written notice (a \"section 49 notice\") is a crime, so get legal advice straight away if you\'re given one.\n• Different rules apply at ports, airports and borders, where refusing to unlock a phone can be an offence.</string>
+    <string name="rights_uk_arrested_title">If you\'re arrested</string>
+    <string name="rights_uk_arrested">• Police must tell you that you\'re under arrest, what for, and why it\'s necessary.\n• You don\'t have to say anything. But if you\'re later charged, it may harm your defence if you didn\'t mention something you rely on in court. Ask for a solicitor before answering questions.\n• Legal advice at the police station is free. You can also have someone told where you are.\n• Police can usually hold you for up to 24 hours before charging or releasing you, and longer for serious crimes.</string>
+    <string name="rights_uk_scotland_title">Different in Scotland</string>
+    <string name="rights_uk_scotland">• If an officer suspects you of an offence, or thinks you witnessed one, you must give your name, address, date and place of birth, and nationality. You don\'t have to say more.\n• The England and Wales warning about harming your defence isn\'t used.</string>
+    <string name="rights_uk_ni_title">Different in Northern Ireland</string>
+    <string name="rights_uk_ni">• Police and soldiers have extra powers to stop you and ask who you are and where you\'ve been or are going. Refusing to stop or answer under those powers is an offence.\n• Complaints go to the Police Ombudsman.</string>
+    <string name="rights_uk_after_title">Afterwards</string>
+    <string name="rights_uk_after">• Write everything down as soon as you can: Recordings → Notes and report. Include officers\' names, shoulder numbers and station.\n• Photograph any injuries and get medical help.\n• You can complain to the police force or call 101. Serious complaints in England and Wales go to the Independent Office for Police Conduct.\n• Speak to a solicitor before posting footage if you or anyone else might be charged.</string>
+    <string name="rights_uk_link_driving">GOV.UK: stopped while driving</string>
+    <string name="rights_uk_link_search">GOV.UK: stop and search</string>
+    <string name="rights_uk_link_arrest">GOV.UK: being arrested</string>
+    <string name="rights_uk_link_scotland">Scotland: stop and search</string>
+    <string name="rights_uk_link_ni">Northern Ireland: stop and search</string>
 </resources>

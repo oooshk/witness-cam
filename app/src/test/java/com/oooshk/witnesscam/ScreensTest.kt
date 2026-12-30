@@ -56,6 +56,26 @@ class ScreensTest {
         save("review", review)
     }
 
+    @Test fun rightsFollowTheCountryAndNeverMix() {
+        fun shown(): Pair<Boolean, Boolean> {
+            val screen = Robolectric.buildActivity(RightsActivity::class.java).setup().get()
+            val uk = screen.findViewById<View>(R.id.uk)
+            val us = screen.findViewById<View>(R.id.us)
+            if (uk.visibility == View.VISIBLE) {
+                save("rights_uk", screen, 2300)
+                screen.findViewById<View>(R.id.country_us).performClick()
+                assertEquals(View.GONE, uk.visibility)
+                assertEquals(View.VISIBLE, us.visibility)
+                return true to false
+            }
+            return false to (us.visibility == View.VISIBLE)
+        }
+        val phone = shadowOf(context.getSystemService(android.telephony.TelephonyManager::class.java))
+        assertEquals(false to true, shown())
+        phone.setNetworkCountryIso("gb")
+        assertEquals(true to false, shown())
+    }
+
     @Test fun incidentNotesSurviveLeavingTheScreen() {
         val dir = Intent().putExtra(IncidentActivity.EXTRA_DIR, session.absolutePath)
         val screen = Robolectric.buildActivity(IncidentActivity::class.java, dir).setup()

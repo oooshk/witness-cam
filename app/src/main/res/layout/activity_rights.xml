@@ -1,4 +1,5 @@
 <ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
     android:fitsSystemWindows="true">
@@ -9,110 +10,298 @@
         android:orientation="vertical"
         android:padding="16dp">
 
-        <TextView
-            style="@style/SettingsSummary"
-            android:text="@string/rights_disclaimer" />
-
-        <TextView
-            style="@style/SettingsHeading"
-            android:layout_marginTop="16dp"
-            android:text="@string/rights_before_title" />
-
-        <TextView
+        <com.google.android.material.button.MaterialButtonToggleGroup
+            android:id="@+id/country"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="4dp"
-            android:lineSpacingMultiplier="1.15"
-            android:text="@string/rights_before"
-            android:textAppearance="?attr/textAppearanceBodyLarge" />
+            app:selectionRequired="true"
+            app:singleSelection="true">
 
-        <TextView
-            style="@style/SettingsHeading"
-            android:layout_marginTop="16dp"
-            android:text="@string/rights_stopped_title" />
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/country_uk"
+                style="?attr/materialButtonOutlinedStyle"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:text="@string/rights_country_uk" />
 
-        <TextView
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/country_us"
+                style="?attr/materialButtonOutlinedStyle"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:text="@string/rights_country_us" />
+        </com.google.android.material.button.MaterialButtonToggleGroup>
+
+        <LinearLayout
+            android:id="@+id/uk"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="4dp"
-            android:lineSpacingMultiplier="1.15"
-            android:text="@string/rights_stopped"
-            android:textAppearance="?attr/textAppearanceBodyLarge" />
+            android:layout_marginTop="12dp"
+            android:orientation="vertical">
 
-        <TextView
-            style="@style/SettingsHeading"
-            android:layout_marginTop="16dp"
-            android:text="@string/rights_searches_title" />
+            <TextView
+                style="@style/SettingsSummary"
+                android:text="@string/rights_uk_disclaimer" />
 
-        <TextView
+            <TextView
+                style="@style/SettingsHeading"
+                android:layout_marginTop="16dp"
+                android:text="@string/rights_uk_driving_title" />
+
+            <TextView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="4dp"
+                android:lineSpacingMultiplier="1.15"
+                android:text="@string/rights_uk_driving"
+                android:textAppearance="?attr/textAppearanceBodyLarge" />
+
+            <TextView
+                style="@style/SettingsHeading"
+                android:layout_marginTop="16dp"
+                android:text="@string/rights_uk_stopped_title" />
+
+            <TextView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="4dp"
+                android:lineSpacingMultiplier="1.15"
+                android:text="@string/rights_uk_stopped"
+                android:textAppearance="?attr/textAppearanceBodyLarge" />
+
+            <TextView
+                style="@style/SettingsHeading"
+                android:layout_marginTop="16dp"
+                android:text="@string/rights_uk_searches_title" />
+
+            <TextView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="4dp"
+                android:lineSpacingMultiplier="1.15"
+                android:text="@string/rights_uk_searches"
+                android:textAppearance="?attr/textAppearanceBodyLarge" />
+
+            <TextView
+                style="@style/SettingsHeading"
+                android:layout_marginTop="16dp"
+                android:text="@string/rights_uk_recording_title" />
+
+            <TextView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="4dp"
+                android:lineSpacingMultiplier="1.15"
+                android:text="@string/rights_uk_recording"
+                android:textAppearance="?attr/textAppearanceBodyLarge" />
+
+            <TextView
+                style="@style/SettingsHeading"
+                android:layout_marginTop="16dp"
+                android:text="@string/rights_uk_arrested_title" />
+
+            <TextView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="4dp"
+                android:lineSpacingMultiplier="1.15"
+                android:text="@string/rights_uk_arrested"
+                android:textAppearance="?attr/textAppearanceBodyLarge" />
+
+            <TextView
+                style="@style/SettingsHeading"
+                android:layout_marginTop="16dp"
+                android:text="@string/rights_uk_scotland_title" />
+
+            <TextView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="4dp"
+                android:lineSpacingMultiplier="1.15"
+                android:text="@string/rights_uk_scotland"
+                android:textAppearance="?attr/textAppearanceBodyLarge" />
+
+            <TextView
+                style="@style/SettingsHeading"
+                android:layout_marginTop="16dp"
+                android:text="@string/rights_uk_ni_title" />
+
+            <TextView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="4dp"
+                android:lineSpacingMultiplier="1.15"
+                android:text="@string/rights_uk_ni"
+                android:textAppearance="?attr/textAppearanceBodyLarge" />
+
+            <TextView
+                style="@style/SettingsHeading"
+                android:layout_marginTop="16dp"
+                android:text="@string/rights_uk_after_title" />
+
+            <TextView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="4dp"
+                android:lineSpacingMultiplier="1.15"
+                android:text="@string/rights_uk_after"
+                android:textAppearance="?attr/textAppearanceBodyLarge" />
+
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/uk_link_driving"
+                style="?attr/materialButtonOutlinedStyle"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="20dp"
+                android:text="@string/rights_uk_link_driving" />
+
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/uk_link_search"
+                style="?attr/materialButtonOutlinedStyle"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="4dp"
+                android:text="@string/rights_uk_link_search" />
+
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/uk_link_arrest"
+                style="?attr/materialButtonOutlinedStyle"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="4dp"
+                android:text="@string/rights_uk_link_arrest" />
+
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/uk_link_scotland"
+                style="?attr/materialButtonOutlinedStyle"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="4dp"
+                android:text="@string/rights_uk_link_scotland" />
+
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/uk_link_ni"
+                style="?attr/materialButtonOutlinedStyle"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="4dp"
+                android:text="@string/rights_uk_link_ni" />
+        </LinearLayout>
+
+        <LinearLayout
+            android:id="@+id/us"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="4dp"
-            android:lineSpacingMultiplier="1.15"
-            android:text="@string/rights_searches"
-            android:textAppearance="?attr/textAppearanceBodyLarge" />
+            android:layout_marginTop="12dp"
+            android:orientation="vertical">
 
-        <TextView
-            style="@style/SettingsHeading"
-            android:layout_marginTop="16dp"
-            android:text="@string/rights_recording_title" />
+            <TextView
+                style="@style/SettingsSummary"
+                android:text="@string/rights_disclaimer" />
 
-        <TextView
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="4dp"
-            android:lineSpacingMultiplier="1.15"
-            android:text="@string/rights_recording"
-            android:textAppearance="?attr/textAppearanceBodyLarge" />
+            <TextView
+                style="@style/SettingsHeading"
+                android:layout_marginTop="16dp"
+                android:text="@string/rights_before_title" />
 
-        <TextView
-            style="@style/SettingsHeading"
-            android:layout_marginTop="16dp"
-            android:text="@string/rights_arrested_title" />
+            <TextView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="4dp"
+                android:lineSpacingMultiplier="1.15"
+                android:text="@string/rights_before"
+                android:textAppearance="?attr/textAppearanceBodyLarge" />
 
-        <TextView
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="4dp"
-            android:lineSpacingMultiplier="1.15"
-            android:text="@string/rights_arrested"
-            android:textAppearance="?attr/textAppearanceBodyLarge" />
+            <TextView
+                style="@style/SettingsHeading"
+                android:layout_marginTop="16dp"
+                android:text="@string/rights_stopped_title" />
 
-        <TextView
-            style="@style/SettingsHeading"
-            android:layout_marginTop="16dp"
-            android:text="@string/rights_after_title" />
+            <TextView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="4dp"
+                android:lineSpacingMultiplier="1.15"
+                android:text="@string/rights_stopped"
+                android:textAppearance="?attr/textAppearanceBodyLarge" />
 
-        <TextView
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="4dp"
-            android:lineSpacingMultiplier="1.15"
-            android:text="@string/rights_after"
-            android:textAppearance="?attr/textAppearanceBodyLarge" />
+            <TextView
+                style="@style/SettingsHeading"
+                android:layout_marginTop="16dp"
+                android:text="@string/rights_searches_title" />
 
-        <com.google.android.material.button.MaterialButton
-            android:id="@+id/aclu_recording"
-            style="?attr/materialButtonOutlinedStyle"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="20dp"
-            android:text="@string/rights_aclu_recording" />
+            <TextView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="4dp"
+                android:lineSpacingMultiplier="1.15"
+                android:text="@string/rights_searches"
+                android:textAppearance="?attr/textAppearanceBodyLarge" />
 
-        <com.google.android.material.button.MaterialButton
-            android:id="@+id/aclu_stopped"
-            style="?attr/materialButtonOutlinedStyle"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="4dp"
-            android:text="@string/rights_aclu_stopped" />
+            <TextView
+                style="@style/SettingsHeading"
+                android:layout_marginTop="16dp"
+                android:text="@string/rights_recording_title" />
 
-        <com.google.android.material.button.MaterialButton
-            android:id="@+id/aclu_state"
-            style="?attr/materialButtonOutlinedStyle"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="4dp"
-            android:text="@string/rights_aclu_state" />
+            <TextView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="4dp"
+                android:lineSpacingMultiplier="1.15"
+                android:text="@string/rights_recording"
+                android:textAppearance="?attr/textAppearanceBodyLarge" />
+
+            <TextView
+                style="@style/SettingsHeading"
+                android:layout_marginTop="16dp"
+                android:text="@string/rights_arrested_title" />
+
+            <TextView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="4dp"
+                android:lineSpacingMultiplier="1.15"
+                android:text="@string/rights_arrested"
+                android:textAppearance="?attr/textAppearanceBodyLarge" />
+
+            <TextView
+                style="@style/SettingsHeading"
+                android:layout_marginTop="16dp"
+                android:text="@string/rights_after_title" />
+
+            <TextView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="4dp"
+                android:lineSpacingMultiplier="1.15"
+                android:text="@string/rights_after"
+                android:textAppearance="?attr/textAppearanceBodyLarge" />
+
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/aclu_recording"
+                style="?attr/materialButtonOutlinedStyle"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="20dp"
+                android:text="@string/rights_aclu_recording" />
+
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/aclu_stopped"
+                style="?attr/materialButtonOutlinedStyle"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="4dp"
+                android:text="@string/rights_aclu_stopped" />
+
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/aclu_state"
+                style="?attr/materialButtonOutlinedStyle"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="4dp"
+                android:text="@string/rights_aclu_state" />
+        </LinearLayout>
     </LinearLayout>
 </ScrollView>

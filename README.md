@@ -24,7 +24,8 @@ If the phone is taken or broken, everything up to the last few seconds is alread
   clip's fingerprint, proving the clip existed then. Only the fingerprint is sent, never footage.
 - **Notes and PDF report**: write down what happened, then create a report with times, a route map and every
   clip's fingerprint and proof. Notes and reports stay on the phone unless you share them.
-- **Know your rights**: short general guidance for US stops, with links to the ACLU.
+- **Know your rights**: short general guidance for the UK or the US, chosen by where the phone is, with
+  links to GOV.UK, the Scottish and Northern Irish governments, and the ACLU.
 - **Quick start**: long-press the app icon for **Start recording** or **Record sound only**. Optionally,
   opening the app starts recording after 3 seconds, so "Hey Google, open WitnessCam" works as a
   voice start.
@@ -147,6 +148,11 @@ This is not legal advice. In the US, several federal appeals courts have recogni
 right to record police performing their duties in public, but laws differ by state (for example audio
 consent laws and "buffer zone" laws), and recording is never a reason to interfere with an officer's
 lawful orders. Check the laws where you live and drive.
+
+In the UK, filming police in a public place is legal and officers have no power to delete footage, but a
+phone can be seized as evidence in some situations. Holding a phone while driving, including to film, is
+an offence: use a mount and start recording once safely parked. Scotland and Northern Ireland have their
+own rules.
 
 ## For the maintainer: releases
 
